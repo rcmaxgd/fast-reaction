@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reaction Game</title>
+<style>
+  body {
+    margin:0;
+    font-family:Arial;
+    overflow:hidden;
+    background: radial-gradient(circle at 20% 20%, #a5b4fc, transparent),
+                radial-gradient(circle at 80% 80%, #60a5fa, transparent),
+                linear-gradient(135deg,#eef2ff,#ffffff);
+    animation: bgMove 10s infinite alternate;
+  }
+
+  @keyframes bgMove {
+    0% { background-position: 0% 0%, 100% 100%, 0 0; }
+    100% { background-position: 20% 30%, 80% 70%, 0 0; }
+  }
+
+  #startScreen {
+    position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    background:rgba(255,255,255,0.85); z-index:10;
+    backdrop-filter: blur(10px);
+  }
+
+  #startBtn {
+    padding:15px 30px; font-size:18px; border:none; border-radius:12px;
+    background:#2563eb; color:white; cursor:pointer;
+    box-shadow:0 6px 20px rgba(37,99,235,0.4);
+    transition:0.2s;
+  }
+  #startBtn:hover { transform:scale(1.05); }
+
+  #nameInput { margin-bottom:15px; padding:10px; border-radius:8px; border:1px solid #ccc; }
+
+  #toggleLeaderboard { position:absolute; left:0; top:50%; transform:translateY(-50%); background:black; color:white; padding:10px; cursor:pointer; border-radius:0 10px 10px 0; }
+  #leaderboard { position:absolute; left:-250px; top:0; width:250px; height:100%; background:#111; color:white; padding:20px; transition:0.3s; }
+  #leaderboard.open { left:0; }
+
+  #topBar { position:absolute; top:10px; left:50%; transform:translateX(-50%); width:60%; height:20px; background:black; border-radius:10px; overflow:hidden; }
+  #progress { height:100%; width:0%; background:white; }
+  #nextTimer { position:absolute; top:35px; left:50%; transform:translateX(-50%); }
+  #info { position:absolute; top:10px; right:10px; text-align:right; }
+
+  .box {
+    position:absolute;
+    width:70px;
+    height:70px;
+    background:#2563eb;
+    color:white;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:28px;
+    border-radius:16px;
+    box-shadow:0 0 20px rgba(37,99,235,0.7);
+    animation:pulse 1s infinite;
+  }
+
+  @keyframes pulse {
+    0% { transform: scale(1); box-shadow:0 0 10px rgba(37,99,235,0.5); }
+    50% { transform: scale(1.15); box-shadow:0 0 30px rgba(37,99,235,1); }
+    100% { transform: scale(1); box-shadow:0 0 10px rgba(37,99,235,0.5); }
+  }
+</style>
+</head>
+<body>
+
+<div id="startScreen">
+  <input id="nameInput" placeholder="Jouw naam">
+  <button id="startBtn">Start Game</button>
+</div>
+
+<div id="toggleLeaderboard">▶</div>
+<div id="leaderboard">
+  <h2>Leaderboard</h2>
+  <div id="leaderboardList"></div>
+</div>
+
+<div id="topBar"><div id="progress"></div></div>
+<div id="nextTimer"></div>
+
+<div id="info">
+  <div>Tijd: <span id="time">0.00</span>s</div>
+  <div>Score: <span id="score">0</span></div>
+</div>
+
+<script>
+let currentNumber=null;
+let score=0;
+let time=0;
+let interval=2000;
+let startTime;
+let running=false;
+let roundId=0;
+
+function getLeaderboard(){return JSON.parse(localStorage.getItem("leaderboard")||"[]");}
+function saveLeaderboard(lb){localStorage.setItem("leaderboard",JSON.stringify(lb));}
+function updateLeaderboardUI(){
+  const list=document.getElementById("leaderboardList");
+  const lb=getLeaderboard();
+  list.innerHTML=lb.map(e=>`<div>${e.name} - ${e.score}</div>`).join("");
+}
+function addScore(name,score){
+  let lb=getLeaderboard(); lb.push({name,score});
+  lb.sort((a,b)=>b.score-a.score);
+  lb=lb.slice(0,10); saveLeaderboard(lb);
+}
+
+function spawnBox(){
+  if(!running) return;
+  roundId++;
+
+  document.querySelectorAll(".box").forEach(b=>b.remove());
+
+  const box=document.createElement("div");
+  box.className="box";
+  currentNumber=Math.floor(Math.random()*9)+1;
+  box.innerText=currentNumber;
+
+  const x=Math.random()*(window.innerWidth-70);
+  const y=Math.random()*(window.innerHeight-70);
+
+  box.style.left=x+"px";
+  box.style.top=y+"px";
+
+  document.body.appendChild(box);
+  runProgress(interval,roundId);
+}
+
+function runProgress(duration,id){
+  const bar=document.getElementById("progress");
+  let start=Date.now();
+
+  function update(){
+    if(id!==roundId) return;
+
+    let elapsed=Date.now()-start;
+    bar.style.width=(elapsed/duration)*100+"%";
+    document.getElementById("nextTimer").innerText=((duration-elapsed)/1000).toFixed(2);
+
+    if(elapsed>=duration){gameOver();}
+    else requestAnimationFrame(update);
+  }
+  update();
+}
+
+function gameOver(){
+  if(!running) return;
+  running=false;
+
+  const name=document.getElementById("nameInput").value||"Anoniem";
+  addScore(name,score);
+  updateLeaderboardUI();
+
+  alert("Game Over! Score: "+score);
+  location.reload();
+}
+
+window.addEventListener("keydown",(e)=>{
+  if(!running) return;
+
+  if(parseInt(e.key)===currentNumber){
+    score++;
+    document.getElementById("score").innerText=score;
+
+    // versnelt steeds sneller (progressief)
+    interval = Math.max(200, interval * 0.95);
+    spawnBox();
+  } else {
+    gameOver();
+  }
+});
+
+function updateTime(){
+  if(!running) return;
+  time=(Date.now()-startTime)/1000;
+  document.getElementById("time").innerText=time.toFixed(2);
+  requestAnimationFrame(updateTime);
+}
+
+// start knop
+document.getElementById("startBtn").onclick=()=>{
+  document.getElementById("startScreen").style.display="none";
+  running=true;
+  startTime=Date.now();
+  spawnBox();
+  updateTime();
+};
+
+// leaderboard toggle
+const lb=document.getElementById("leaderboard");
+document.getElementById("toggleLeaderboard").onclick=()=>{lb.classList.toggle("open");};
+
+updateLeaderboardUI();
+</script>
+
+</body>
+</html>
